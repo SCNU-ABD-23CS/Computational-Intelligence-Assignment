@@ -528,13 +528,15 @@ def _experiment_schedules(args):
     teams = _select_teams(args.teams)
     budgets = _select_budgets("60" if args.budgets is None else args.budgets)
     games = 2 if args.games_per_pair is None else args.games_per_pair
+    if games <= 0 or games % 2:
+        raise ValueError("--games-per-pair 必须是正偶数，每个开局交换攻守各打一局。")
     if args.standard_opening:
-        if games != 2:
-            raise ValueError("--standard-opening 要求 --games-per-pair 为 2，攻守各打一局。")
-        openings = [standard()]
+        # Keep the existing fixture IDs for two-game journals.
+        openings = [standard()] if games == 2 else [
+            standard(f"standard-{round_index:02d}")
+            for round_index in range(1, games // 2 + 1)
+        ]
     else:
-        if games <= 0 or games % 2:
-            raise ValueError("--games-per-pair 必须是正偶数，每个开局交换攻守各打一局。")
         suite = load_suite()
         if games > 2 * len(suite):
             raise ValueError(f"开局库有 {len(suite)} 个开局，每组最多 {2 * len(suite)} 局。")
@@ -734,8 +736,8 @@ def main(argv=None) -> None:
     parser.add_argument("--list-teams", action="store_true", help="列出算法全名、简称和预设")
     parser.add_argument("--teams", help="逗号分隔的队名、简称或预设，如 top6")
     parser.add_argument("--standard-opening", action="store_true",
-                        help="配合 --teams 使用标准初始盘面，每组攻守各 1 局")
-    parser.add_argument("--games-per-pair", type=int, help="每组场次，默认 2 局")
+                        help="配合 --teams 使用标准初始盘面，每组对局平均分配攻守")
+    parser.add_argument("--games-per-pair", type=int, help="每组场次，须为正偶数，默认 2 局")
     parser.add_argument("--budgets", help="每方整局秒数，逗号分隔，默认 60")
     parser.add_argument("--format", choices=("rr", "1vn"), help="全循环 rr（默认）或车轮战 1vn")
     parser.add_argument("--anchor", help="1vn 的擂主，默认第一个队伍")

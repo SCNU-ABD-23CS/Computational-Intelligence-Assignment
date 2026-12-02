@@ -67,8 +67,8 @@ def start(opening: Opening, game: Tablut.Tablut | None = None) -> StartedGame:
     return started
 
 
-def standard() -> Opening:
-    return Opening("standard", [], "")
+def standard(name: str = "standard") -> Opening:
+    return Opening(name, [], "")
 
 
 def _symmetry_key(board: list[list[str]]) -> str:
