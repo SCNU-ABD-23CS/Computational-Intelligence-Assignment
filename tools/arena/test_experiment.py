@@ -119,11 +119,55 @@ class ExperimentTests(unittest.TestCase):
             self.assertEqual([row["prefix"] for row in rows], [[], []])
             self.assertEqual(fixed.read_bytes(), prior)
 
+    def test_standard_opening_repeats_40_games_and_resumes_by_unique_id(self):
+        recipe = ("--teams", "halfkp,bookhalfkp", "--format", "rr", "--standard-opening",
+                  "--games-per-pair", "40", "--budgets", "60", "--workers", "1")
+        seats = ("Team19-HalfKP", "Team19-Book-HalfKP")
+        expected = [
+            f"60-standard-{round_index:02d}-{attacker}-A-{defender}"
+            for round_index in range(1, 21)
+            for attacker, defender in (seats, seats[::-1])
+        ]
+        with (patch.object(runner, "load_suite") as suite,
+              patch.object(runner, "run_match", side_effect=forfeited_match) as play):
+            preview = self.cli(*recipe, "--fresh", "--dry-run")
+            self.assertIn("标准初始盘面 × 换边（预走 0 手） · 每组 40 局", preview)
+            self.assertIn("合计 40 局 · 待跑 40 局", preview)
+            self.assertFalse(self.results.exists())
+            play.assert_not_called()
+
+            self.cli(*recipe, "--fresh", "--limit", "5")
+            journal, = self.results.glob("arena-standard-*-60s.jsonl")
+            self.assertEqual([row["id"] for row in report.load(journal)], expected[:5])
+            self.assertEqual(play.call_count, 5)
+            prior = journal.read_bytes()
+            with journal.open("ab") as stream:
+                stream.write(b'{"id": "unfinished')
+
+            play.reset_mock()
+            output = self.cli(*recipe, "--resume")
+            self.assertIn("已落盘 5 局 · 可复用 5 局 · 待跑 35 局", output)
+            self.assertIn("40/40 (100.0%)", output)
+            self.assertEqual([call.args[0].id for call in play.call_args_list], expected[5:])
+            suite.assert_not_called()
+
+        rows = report.load(journal)
+        initial = openings.position(runner.Tablut.Tablut(), True)
+        self.assertEqual([row["id"] for row in rows], expected)
+        self.assertEqual(Counter((row["teams"]["A"], row["teams"]["D"]) for row in rows),
+                         {seats: 20, seats[::-1]: 20})
+        self.assertTrue(all(row["initial"] == initial and row["prefix"] == [] for row in rows))
+        self.assertTrue(journal.read_bytes().startswith(prior))
+        html = (self.results / "dashboard.html").read_text(encoding="utf-8")
+        self.assertIn("已完成 40/40 局", html)
+
     def test_invalid_configuration_fails_before_running(self):
         invalid = (
             (("--games-per-pair", "5"), "正偶数"),
             (("--games-per-pair", "26"), "每组最多 24 局"),
-            (("--standard-opening", "--games-per-pair", "4"), "--standard-opening 要求 --games-per-pair 为 2"),
+            (("--standard-opening", "--games-per-pair", "3"), "正偶数"),
+            (("--standard-opening", "--games-per-pair", "0"), "正偶数"),
+            (("--standard-opening", "--games-per-pair", "-2"), "正偶数"),
             (("--budgets", "10,nan"), "有限的正数"),
             (("--budgets", "60,60.0"), "只能指定一次"),
             (("--format", "1vn", "--anchor", "random"), "必须在 --teams 中"),
