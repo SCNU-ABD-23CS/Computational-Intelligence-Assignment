@@ -51,7 +51,7 @@ _SHARE_TEAM = "Tablut-Share"
 _SHARE_SOURCE = HERE / "local_opponents" / "tablut_share"
 
 TEAMS = {
-    "Team19-New": Team("Team19", "new", "历史赛段入口，运行当前根目录版本", "Team19_search"),
+    "Team19-New": Team("Team19", "new", "历史赛段入口，使用 v4 对照配置", "Team19_search"),
     "Team19-PreFix": Team(".snapshots.v_e3d64c4.Team19", "prefix", "估值修复前快照 e3d64c4",
                           ".snapshots.v_e3d64c4.Team19_search"),
     "Team19-Old": Team(".snapshots.v_99671ae.Team19", "old", "三阶段优化前快照 99671ae",
@@ -223,18 +223,18 @@ class ObservedPlayer:
             record["playerRemaining"] = getattr(self.player, "remaining", None)
 
 
+def _create_player(entrant: Team, seed):
+    module = import_module(entrant.module, __package__)
+    if entrant.module == "Team19":
+        return module.Player(
+            use_book=entrant.use_book, use_nnue=entrant.use_nnue, use_halfkp=entrant.use_halfkp,
+        )
+    return module.Player() if entrant.search else module.Player(seed=seed)
+
+
 def _player(name, seed, starting, side, factory=None):
     entrant = TEAMS[name]
-    if factory is None:
-        module = import_module(entrant.module, __package__)
-        if entrant.use_halfkp:
-            player = module.Player(use_book=entrant.use_book, use_halfkp=True)
-        elif entrant.search and (entrant.use_book or entrant.use_nnue):
-            player = module.Player(use_book=entrant.use_book, use_nnue=entrant.use_nnue)
-        else:
-            player = module.Player() if entrant.search else module.Player(seed=seed)
-    else:
-        player = factory()
+    player = _create_player(entrant, seed) if factory is None else factory()
     reset = getattr(player, "reset_game", None)
     if reset is not None:
         reset()

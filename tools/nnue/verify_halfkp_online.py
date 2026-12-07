@@ -264,7 +264,7 @@ import Team19
 import Team19_engine
 from Team19_search import _native_visit
 Tablut.TIME_BUDGET = 1.0
-player = Team19.Player(use_halfkp=True)
+player = Team19.Player(use_book=False, use_halfkp=True)
 assert player.native_init_error is None, player.native_init_error
 signatures = tuple(_native_visit.signatures)
 board = Tablut.Tablut().board

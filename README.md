@@ -2,6 +2,8 @@
 
 JC4004 Tablut AI 小组作业。
 
+期末提交入口 `Team19.Player()` 默认使用开局库和 HalfKP Stage 3，旧版 NNUE 默认关闭。Arena 的 `v4` 仍是纯搜索对照，`bookhalfkp` 与期末配置相同。
+
 ## 网页人机对弈
 
 在浏览器里和 Team19 下棋，查看每手的搜索深度、用时和候选步，并保存复盘记录。以下命令从仓库根目录运行。
@@ -18,7 +20,7 @@ python -m pip install -r requirements.txt --extra-index-url https://download.pyt
 python -m pip check
 ```
 
-课程依赖清单中的 PyTorch 固定为 CUDA 12.1 版本，安装时需要对应平台的轮子。Team19-v2 对局使用依赖清单中的 NumPy 和 Numba。
+课程依赖清单中的 PyTorch 固定为 CUDA 12.1 版本，安装时需要对应平台的轮子。Team19 对局使用依赖清单中的 NumPy、Numba 和 llvmlite。
 
 ### 启动并下棋
 

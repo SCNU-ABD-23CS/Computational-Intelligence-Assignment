@@ -37,7 +37,7 @@ class PlayerTests(unittest.TestCase):
         )
         clock_patch.start()
         self.addCleanup(clock_patch.stop)
-        self.player = Team19.Player()
+        self.player = Team19.Player(use_book=False, use_halfkp=False)
         self.player._apply_move = referee_move
         self.player._compute_hash = referee_hash
         self.player._check_winner = None
@@ -103,7 +103,7 @@ class PlayerTests(unittest.TestCase):
         )
         search = SimpleNamespace(choose_best_move=lambda *_: illegal)
         with patch.dict("sys.modules", {"Team19_engine": engine, "Team19_search": search}):
-            player = Team19.Player()
+            player = Team19.Player(use_book=False, use_halfkp=False)
         move = player.play_attacker(self.referee.board)
         self.assertTrue(self.referee.make_move(True, move))
 
@@ -197,7 +197,10 @@ class PlayerTests(unittest.TestCase):
         output = StringIO()
         missing = {"Team19_engine": None, "Team19_eval": None, "Team19_search": None}
         with patch.dict("sys.modules", missing), redirect_stdout(output):
-            self.referee.play(Team19.Player(), Team19.Player())
+            self.referee.play(
+                Team19.Player(use_book=False, use_halfkp=False),
+                Team19.Player(use_book=False, use_halfkp=False),
+            )
         result = output.getvalue()
         self.assertIn("Game over", result)
         for error in ("Illegal move", "exceeded time", "Exception caught"):
@@ -223,7 +226,7 @@ class PlayerIntegrationTests(unittest.TestCase):
         with patch.object(Tablut, "TIME_BUDGET", 10.0), patch.dict(
             "sys.modules", {"Team19_weights": SimpleNamespace(WEIGHTS=tuned)},
         ):
-            player = Team19.Player()
+            player = Team19.Player(use_book=False, use_halfkp=False)
         self.assertEqual(player.weights, normalize_weights(tuned))
         self.assertIsNot(player.weights, tuned)
         self.assertIsNotNone(player._choose_best_move)
@@ -245,7 +248,7 @@ class PlayerIntegrationTests(unittest.TestCase):
                 with patch.object(Tablut, "TIME_BUDGET", 10.0), patch.dict(
                     "sys.modules", {"Team19_weights": SimpleNamespace(WEIGHTS=tuned)},
                 ):
-                    player = Team19.Player()
+                    player = Team19.Player(use_book=False, use_halfkp=False)
                 self.assertEqual(player.weights, expected)
                 self.assert_real_search_move(player)
 

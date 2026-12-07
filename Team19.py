@@ -54,12 +54,10 @@ _CRITICAL_MOVE_LIMIT = 4.25
 _MIN_MOVES_LEFT = 12
 _MOVES_PER_PIECE = 1.5
 _OPENING_MOVE_ALLOWANCE = 13
-# Change this one constant to disable the optional static book after an arena
-# gate, while retaining the public no-argument Player entry point.
-DEFAULT_USE_BOOK = False  # The paired 60s release gate tied at 16 points each.
-# Independent opt-in: the no-argument player remains the frozen v4 engine.
+# The course referee calls Player() for the Book-HalfKP submission.
+DEFAULT_USE_BOOK = True
 DEFAULT_USE_NNUE = False
-DEFAULT_USE_HALF_KP = False
+DEFAULT_USE_HALF_KP = True
 
 Square = tuple[int, int]
 MovePair = tuple[Square, Square]
