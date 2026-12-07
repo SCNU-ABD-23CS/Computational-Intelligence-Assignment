@@ -4,6 +4,8 @@ JC4004 Tablut AI 小组作业。
 
 期末提交入口 `Team19.Player()` 默认使用开局库和 HalfKP Stage 3，旧版 NNUE 默认关闭。Arena 的 `v4` 仍是纯搜索对照，`bookhalfkp` 与期末配置相同。
 
+`Team19_nnue.py` 与 `Team19_nnue_weights.py` 仅用于显式启用旧版 NNUE 的实验，期末提交可以省略这两个文件。
+
 ## 网页人机对弈
 
 在浏览器里和 Team19 下棋，查看每手的搜索深度、用时和候选步，并保存复盘记录。以下命令从仓库根目录运行。

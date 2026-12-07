@@ -16,7 +16,8 @@ import time
 from typing import NamedTuple, TYPE_CHECKING
 
 import numpy as np
-from numba import njit as _njit
+from numba import njit as _njit, types as _types
+from numba.extending import overload as _overload
 from Team19_tt import (
     BoundTable, HINT as _TT_HINT, TT_SIZE as _NATIVE_TT_SIZE, advance_generation, allocate_table,
     classify_bound as _tt_flag, cutoff as _tt_cutoff, seen as _native_seen,
@@ -25,6 +26,7 @@ from Team19_tt import (
 
 if TYPE_CHECKING:
     from Team19_engine import _SearchPosition
+    from Team19_nnue import NNUEWork
 
 
 Board = list[list[str]]
@@ -526,9 +528,6 @@ try:
         DEFAULT_WEIGHTS as _PYTHON_DEFAULT_WEIGHTS,
         _NATIVE_DISTANCE, _NATIVE_EDGE_DISTANCE, _native_evaluate, _native_piece_bonus,
     )
-    from Team19_nnue import (
-        NNUEWork, _nnue_push, _nnue_residual, _nnue_root, make_nnue_work,
-    )
     from Team19_halfkp import (
         HalfKPWork, _halfkp_root, halfkp_residual, make_halfkp_work, push_halfkp,
     )
@@ -558,6 +557,39 @@ _CHECK_WIN_LEAF = -1
 # A quiet defender threat has already established an open lane and ruled out
 # an immediate king capture. Preserve the quiescence depth in the low values.
 _QUIET_ESCAPE_REPLY = 8
+
+
+def _legacy_nnue_push(board, move, ply, captured_at, captured_pieces, captured, work):
+    """Numba hook for the optional legacy accumulator."""
+
+
+@_overload(_legacy_nnue_push, jit_options={"fastmath": True})
+def _compile_legacy_nnue_push(board, move, ply, captured_at, captured_pieces, captured, work):
+    # Numba may type unused branches. The None specialization must be able to
+    # compile on its own, even when neither legacy module was submitted.
+    if work is _types.none:
+        def push(board, move, ply, captured_at, captured_pieces, captured, work):
+            return
+        return push
+    from Team19_nnue import _nnue_push
+
+    # Keep the legacy math flags in a separate compilation unit.
+    return _nnue_push.py_func
+
+
+def _legacy_nnue_residual(attacker, ply, work):
+    """Numba hook for the optional legacy residual."""
+
+
+@_overload(_legacy_nnue_residual, jit_options={"fastmath": True})
+def _compile_legacy_nnue_residual(attacker, ply, work):
+    if work is _types.none:
+        def residual(attacker, ply, work):
+            return np.float32(0.0)
+        return residual
+    from Team19_nnue import _nnue_residual
+
+    return _nnue_residual.py_func
 
 
 # Read the OS monotonic counter from compiled search, without objmode or a
@@ -617,13 +649,12 @@ class _NativeWork(NamedTuple):
     counts: np.ndarray
     weights: np.ndarray
     piece_bonus: np.ndarray
-    nnue: NNUEWork
+    nnue: NNUEWork | None
     halfkp: HalfKPWork | None
 
 
 def _native_work(weights, nnue: NNUEWork | None = None,
                  halfkp: HalfKPWork | None = None) -> _NativeWork:
-    active_nnue = make_nnue_work(False) if nnue is None else nnue
     return _NativeWork(
         np.empty((_NATIVE_PLY_SLOTS, _MOVE_CAPACITY), dtype=np.int16),
         np.empty((_NATIVE_PLY_SLOTS, _MOVE_CAPACITY), dtype=np.int32),
@@ -642,7 +673,7 @@ def _native_work(weights, nnue: NNUEWork | None = None,
         np.zeros(9, dtype=np.int64),
         weights,
         _native_piece_bonus(weights),
-        active_nnue,
+        nnue,
         halfkp,
     )
 
@@ -874,7 +905,7 @@ def _native_score(board, attacker, attackers, defenders, king, work, siege, ply)
     if work.halfkp is None:
         if siege_active:
             base += _native_siege_pressure(board, king)
-        value = base + _nnue_residual(attacker, ply, work.nnue)
+        value = base + _legacy_nnue_residual(attacker, ply, work.nnue)
     else:
         value = base + halfkp_residual(attacker, ply, work.halfkp)
         if siege_active:
@@ -1010,7 +1041,7 @@ def _native_visit(board, attacker, hash_a, hash_d, attackers, defenders, king,
             # The child row is written in place. _pop needs no NNUE undo because
             # the next sibling overwrites this same row before it is evaluated.
             if work.halfkp is None:
-                _nnue_push(board, move, ply, captured_at, captured_pieces, captured, work.nnue)
+                _legacy_nnue_push(board, move, ply, captured_at, captured_pieces, captured, work.nnue)
             else:
                 push_halfkp(board, source, target, k, ply, captured_at, captured_pieces,
                             captured, work.halfkp)
@@ -1099,13 +1130,23 @@ class _NativeSearch:
             raise ImportError("The compiled rules or evaluator are unavailable")
         from Team19_weights import native_weights
 
-        active_nnue = make_nnue_work(use_nnue) if nnue_work is None else nnue_work
+        if nnue_work is None and use_nnue:
+            from Team19_nnue import make_nnue_work
+
+            nnue_work = make_nnue_work(True)
+        self._legacy_nnue_root = None
+        if nnue_work is not None and nnue_work.enabled:
+            from Team19_nnue import _nnue_root
+
+            self._legacy_nnue_root = _nnue_root
+        else:
+            nnue_work = None
         if use_halfkp and halfkp_work is None:
             halfkp_work = make_halfkp_work(_NATIVE_PLY_SLOTS)
-        if active_nnue.enabled and halfkp_work is not None:
+        if nnue_work is not None and halfkp_work is not None:
             raise ValueError("Select only one residual network")
-        self.work = _native_work(native_weights(weights), active_nnue, halfkp_work)
-        self.nnue_enabled = bool(active_nnue.enabled)
+        self.work = _native_work(native_weights(weights), nnue_work, halfkp_work)
+        self.nnue_enabled = nnue_work is not None
         self.legacy_weights = tuple(_PYTHON_DEFAULT_WEIGHTS)
         self.time_window = None
         self.last_search = None
@@ -1118,8 +1159,7 @@ class _NativeSearch:
 
     def warmup(self, board):
         flat, state = _native_position(board)
-        # The large recursive kernel has one signature for both sides, every
-        # depth, and all search modes. Use it without a timed cutoff here.
+        # Compile the active workspace's search once, ahead of timed callbacks.
         advance_generation(self.work.tt)
         self._iteration(flat, True, state, 1, 0, -2 * _MATE, 2 * _MATE,
                         math.inf, np.empty(0, dtype=np.uint64), False)
@@ -1140,10 +1180,10 @@ class _NativeSearch:
 
     def _iteration(self, flat, side, state, depth, qleft, alpha, beta, deadline, played, lmr,
                    repetition_score=0, siege=False):
-        if self.work.halfkp is None:
-            _nnue_root(flat, self.work.nnue)
-        else:
+        if self.work.halfkp is not None:
             _halfkp_root(flat, state[4], self.work.halfkp)
+        elif self._legacy_nnue_root is not None:
+            self._legacy_nnue_root(flat, self.work.nnue)
         return _native_visit(flat, side, *state, depth, qleft, 0, alpha, beta,
                              deadline, played, self.work, lmr, repetition_score, siege)
 

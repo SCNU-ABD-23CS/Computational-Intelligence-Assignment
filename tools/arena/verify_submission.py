@@ -15,6 +15,12 @@ from tempfile import TemporaryDirectory
 from . import HERE
 
 
+def submission_sources(repo):
+    """Root modules for the default player package."""
+    optional_nnue = {"Team19_nnue.py", "Team19_nnue_weights.py"}
+    return sorted(path for path in repo.glob("Team19*.py") if path.name not in optional_nnue)
+
+
 _ISOLATED = r"""
 from contextlib import redirect_stdout
 from io import StringIO
@@ -37,8 +43,18 @@ def write_denied(path):
 write_denied(root / "write-probe")
 modules = sorted(root.glob("Team19*.py"))
 assert modules and (root / "Tablut.py").is_file()
+legacy_nnue = {"Team19_nnue", "Team19_nnue_weights"}
+assert not any((root / (name + ".py")).exists() for name in legacy_nnue)
 for file in [*modules, root / "Tablut.py"]:
     write_denied(file)
+
+legacy_imports = []
+
+def observe_legacy_imports(event, args):
+    if event == "import" and args[0] in legacy_nnue:
+        legacy_imports.append(args[0])
+
+sys.addaudithook(observe_legacy_imports)
 
 import Tablut
 import Team19
@@ -106,11 +122,13 @@ for budget in (10.0, 60.0):
 
 names = sorted(name for name in sys.modules if name.startswith("Team19"))
 assert all(Path(sys.modules[name].__file__).resolve().parent == root for name in names)
+assert not legacy_imports and not legacy_nnue.intersection(sys.modules), legacy_imports
 assert not any(name.split(".")[0] in ("tools", "torch") for name in sys.modules)
 cache_files = list(root.rglob("*.pyc")) + list(root.rglob("*.nbc")) + list(root.rglob("*.nbi"))
 assert not cache_files, cache_files
 print(json.dumps({"directory": str(root), "writeAccessDenied": True, "toolsPresent": False,
-                  "localModules": names, "cacheFiles": len(cache_files), "games": results}))
+                  "localModules": names, "legacyNnueImportAttempts": len(legacy_imports),
+                  "cacheFiles": len(cache_files), "games": results}))
 """
 
 
@@ -145,7 +163,7 @@ def verify(repo, scratch, *, referee=None):
         directory = Path(temp).resolve()
         if directory.parent != scratch:
             raise RuntimeError("The isolated copy is outside the selected scratch directory")
-        for path in sorted(repo.glob("Team19*.py")):
+        for path in submission_sources(repo):
             shutil.copyfile(path, directory / path.name)
         # The grading framework supplies the referee separately from the Team19 modules.
         shutil.copyfile(repo / "Tablut.py" if referee is None else referee, directory / "Tablut.py")

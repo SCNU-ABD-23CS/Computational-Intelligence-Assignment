@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -200,11 +203,41 @@ class HalfKPOnlineTests(unittest.TestCase):
         self.assertTrue(default._halfkp_enabled)
         self.assertIsNotNone(default._native.work.halfkp)
         self.assertFalse(default._nnue_enabled)
-        self.assertFalse(default._native.work.nnue.enabled)
+        self.assertIsNone(default._native.work.nnue)
         referee = Tablut.Tablut()
         self.assertTrue(referee.make_move(True, default.play_attacker(referee.board)))
         self.assertTrue(default.last_book_hit)
         self.assertIsNone(default.last_error)
+
+    def test_default_player_never_attempts_a_legacy_nnue_import(self):
+        script = """
+import sys
+
+sys.path.insert(0, ".")
+legacy = {"Team19_nnue", "Team19_nnue_weights"}
+attempted = []
+
+def observe_imports(event, args):
+    if event == "import" and args[0] in legacy:
+        attempted.append(args[0])
+
+sys.addaudithook(observe_imports)
+import Tablut
+import Team19
+
+player = Team19.Player()
+referee = Tablut.Tablut()
+assert referee.make_move(True, player.play_attacker(referee.board))
+assert player.last_book_hit and player.last_error is None
+assert player._native.work.halfkp is not None
+assert not attempted, attempted
+assert not legacy.intersection(sys.modules)
+"""
+        completed = subprocess.run(
+            [sys.executable, "-I", "-B", "-c", script],
+            cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr or completed.stdout)
 
     def test_player_rejects_using_both_residual_networks(self):
         with self.assertRaisesRegex(ValueError, "one residual"):
@@ -228,7 +261,7 @@ class HalfKPOnlineTests(unittest.TestCase):
                     player = runner._player(runner.TEAM_NAMES[alias], 0, game, True)
                     self.assertIsNone(player.native_init_error)
                     self.assertEqual(player._book_enabled, use_book)
-                    self.assertEqual(player._native.work.nnue.enabled, use_nnue)
+                    self.assertEqual(player._native.work.nnue is not None, use_nnue)
                     self.assertEqual(player._native.work.halfkp is not None, use_halfkp)
                     move = player.play_attacker(board)
                     self.assertIn(move, engine.get_legal_moves(board, True))
