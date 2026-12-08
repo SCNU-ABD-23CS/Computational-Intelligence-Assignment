@@ -20,7 +20,9 @@ def compare(opponents, budget, stream):
             match = runner.Match(*teams, budget, openings.standard())
             # Identical match IDs give the two arms identical opponent seeds.
             for enabled in ((False, True) if attack else (True, False)):
-                factories = {"Team19-v4": partial(Player, use_book=enabled)}
+                factories = {
+                    "Team19-v4": partial(Player, use_book=enabled, use_nnue=False, use_halfkp=False),
+                }
                 game = runner.run_match(match, factories=factories)
                 side = "A" if attack else "D"
                 score = 1 if game["winner"] is None else 2 * (game["winner"] == side)

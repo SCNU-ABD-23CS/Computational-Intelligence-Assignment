@@ -27,6 +27,7 @@ import Team19_engine as engine
 import Team19_halfkp as halfkp
 import Team19_search as search
 from tests.test_nnue_online import SCRIPTED_OPENING, fixed_iteration, opening_positions
+from tools.arena.verify_submission import submission_sources
 from .common import write_json
 
 
@@ -264,7 +265,7 @@ import Team19
 import Team19_engine
 from Team19_search import _native_visit
 Tablut.TIME_BUDGET = 1.0
-player = Team19.Player(use_halfkp=True)
+player = Team19.Player(use_book=False, use_halfkp=True)
 assert player.native_init_error is None, player.native_init_error
 signatures = tuple(_native_visit.signatures)
 board = Tablut.Tablut().board
@@ -279,7 +280,7 @@ print(json.dumps({"legal_move": move, "depth": player.last_search.depth,
 """
     with TemporaryDirectory(prefix="team19-halfkp-") as temporary:
         location = Path(temporary)
-        for path in [ROOT / "Tablut.py", *ROOT.glob("Team19*.py")]:
+        for path in [ROOT / "Tablut.py", *submission_sources(ROOT)]:
             copied = shutil.copyfile(path, location / path.name)
             Path(copied).chmod(0o444)
         completed = subprocess.run([sys.executable, "-I", "-B", "-c", script], cwd=location,

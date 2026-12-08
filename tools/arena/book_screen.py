@@ -1,7 +1,6 @@
 """Screen the ten standard first-move families against five independent search policies."""
 
 import argparse
-from importlib import import_module
 import json
 from pathlib import Path
 from time import perf_counter
@@ -29,9 +28,7 @@ def screen(budget):
     bots = {}
     for name in names:
         entrant = runner.TEAMS[runner.TEAM_NAMES[name]]
-        module = import_module(entrant.module, runner.__package__)
-        # Search directly with the frozen kernel, including when a book is installed.
-        bots[name] = module.Player() if entrant.search else module.Player(seed=19)
+        bots[name] = runner._create_player(entrant, seed=19)
 
     def choose(name, board, side, history):
         player = bots[name]
@@ -74,14 +71,11 @@ def screen(budget):
 
 def validate_replies(families, budget, stream):
     """Test the frozen defender after each forced two-ply prefix against two attackers."""
-    from functools import partial
-    from Team19 import Player
-
     for entry in families:
         prefix = [entry["first"], entry["replies"]["v4"]["move"]]
         for opponent in ("Team19-v3", "Grandmaster-Plus"):
             match = runner.Match(opponent, "Team19-v4", budget, Opening("screen", prefix, ""))
-            game = runner.run_match(match, factories={"Team19-v4": partial(Player, use_book=False)})
+            game = runner.run_match(match)
             turns = game["attempts"]
             result = dict(prefix=prefix, opponent=opponent, budget=budget, winner=game["winner"],
                           reason=game["reason"], plies=len(turns),

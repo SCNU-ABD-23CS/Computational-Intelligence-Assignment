@@ -297,7 +297,7 @@ from time import perf_counter
 from Team19 import Player
 
 started = perf_counter()
-player = Player()
+player = Player(use_book=False, use_halfkp=False)
 elapsed = perf_counter() - started
 
 from tools.arena.verify_numba import _v2_timing

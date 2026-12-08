@@ -276,21 +276,21 @@ class NNUEOnlineTests(unittest.TestCase):
 
 
 class NNUEIntegrationTests(unittest.TestCase):
-    def test_default_player_is_off_and_book_nnue_combination_is_independent(self):
+    def test_legacy_nnue_is_opt_in_and_can_use_the_book(self):
         default = Team19.Player()
-        self.assertFalse(default._book_enabled)
         self.assertFalse(default._nnue_enabled)
-        self.assertFalse(default._native.work.nnue.enabled)
-        combined = Team19.Player(use_book=True, use_nnue=True)
+        self.assertIsNone(default._native.work.nnue)
+        combined = Team19.Player(use_nnue=True)
         self.assertTrue(combined._book_enabled)
         self.assertTrue(combined._native.work.nnue.enabled)
+        self.assertIsNone(combined._native.work.halfkp)
         with patch.object(Tablut, "TIME_BUDGET", 10.0):
             move = combined.play_attacker(Tablut.Tablut().board)
         self.assertTrue(combined.last_book_hit)
         self.assertEqual(move, [[0, 5], [1, 5]])
 
     def test_nnue_without_book_executes_real_native_search(self):
-        player = Team19.Player(use_nnue=True)
+        player = Team19.Player(use_book=False, use_nnue=True, use_halfkp=False)
         referee = Tablut.Tablut()
         with patch.object(Tablut, "TIME_BUDGET", 1.0):
             move = player.play_attacker(referee.board)

@@ -54,12 +54,10 @@ _CRITICAL_MOVE_LIMIT = 4.25
 _MIN_MOVES_LEFT = 12
 _MOVES_PER_PIECE = 1.5
 _OPENING_MOVE_ALLOWANCE = 13
-# Change this one constant to disable the optional static book after an arena
-# gate, while retaining the public no-argument Player entry point.
-DEFAULT_USE_BOOK = False  # The paired 60s release gate tied at 16 points each.
-# Independent opt-in: the no-argument player remains the frozen v4 engine.
+# The course referee calls Player() for the Book-HalfKP submission.
+DEFAULT_USE_BOOK = True
 DEFAULT_USE_NNUE = False
-DEFAULT_USE_HALF_KP = False
+DEFAULT_USE_HALF_KP = True
 
 Square = tuple[int, int]
 MovePair = tuple[Square, Square]
@@ -119,8 +117,10 @@ class Player:
 
     def __init__(
         self, *, use_book: bool = DEFAULT_USE_BOOK, use_nnue: bool = DEFAULT_USE_NNUE,
-        use_halfkp: bool = DEFAULT_USE_HALF_KP,
+        use_halfkp: bool | None = None,
     ):
+        if use_halfkp is None:
+            use_halfkp = DEFAULT_USE_HALF_KP and not use_nnue
         if use_nnue and use_halfkp:
             raise ValueError("Select only one residual network")
         # Loaded once here, never inside the timed methods.
@@ -152,8 +152,9 @@ class Player:
                 self.warmup_seconds = self._native.warmup_seconds
                 self._native_choice = self._native.choose
                 self._choose_best_move = self._native_choice
-        if self._halfkp_enabled and self._native is None:
-            raise RuntimeError("The requested HalfKP search could not initialize") from self.native_init_error
+        if self._native is None and (self._halfkp_enabled or self._nnue_enabled):
+            model = "HalfKP" if self._halfkp_enabled else "legacy NNUE"
+            raise RuntimeError(f"The requested {model} search could not initialize") from self.native_init_error
         # Book hits only apply to the original kernel. Tests and integrations
         # can replace _choose_best_move without inheriting book behaviour.
         self._book_search = self._choose_best_move

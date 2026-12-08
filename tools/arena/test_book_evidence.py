@@ -8,8 +8,6 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from Team19 import DEFAULT_USE_BOOK
-
 from .book_acceptance import summarize
 from .book_corpus import _fingerprint
 from .build_book import export, key, screened, transform
@@ -68,9 +66,6 @@ class BookEvidenceTests(unittest.TestCase):
             self.assertEqual(key(PATH), key(tuple(transform(move, symmetry) for move in PATH)))
         self.assertNotEqual(key(PATH), key(PATH[::-1]))
 
-    def test_default_release_switch_is_explicit(self):
-        self.assertIs(DEFAULT_USE_BOOK, False)
-
     def test_replays_deduplicate_across_files_without_merging_different_games(self):
         game = dict(id="a", budget=60, teams={"A": "v4", "D": "qs"}, winner="A",
                     initial={"board": ["test"]}, prefix=[], attempts=[{"move": [[0, 5], [1, 5]]}])
@@ -78,7 +73,7 @@ class BookEvidenceTests(unittest.TestCase):
         self.assertNotEqual(_fingerprint(game), _fingerprint(dict(game, attempts=[])))
         self.assertNotEqual(_fingerprint(game), _fingerprint(dict(game, budget=10)))
 
-    def test_synthetic_sixteen_game_acceptance_keeps_default_disabled_on_a_tie(self):
+    def test_synthetic_sixteen_game_acceptance_recommends_no_change_on_a_tie(self):
         opponents = ("Team19-v3", "Grandmaster-Numba", "Grandmaster-Plus", "QSearch-PVS")
         games = [
             _acceptance_game(opponent, side, enabled)
@@ -92,7 +87,6 @@ class BookEvidenceTests(unittest.TestCase):
         self.assertEqual(actual["points"], {"bare": 8, "book": 8})
         self.assertTrue(actual["candidateHealthy"])
         self.assertFalse(actual["enableByDefault"])
-        self.assertIs(DEFAULT_USE_BOOK, actual["enableByDefault"])
 
     def test_any_two_or_more_opponents_support_a_path_and_draws_are_allowed(self):
         lines = _screen([
